@@ -1,0 +1,16 @@
+{
+  "name": "Zalo & Telegram Dual Chat",
+  "short_name": "ZaloTele",
+  "description": "Web tool chat song song Zalo Web & Telegram Web chuẩn giao diện Zalo Mobile",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0068FF",
+  "theme_color": "#0068FF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

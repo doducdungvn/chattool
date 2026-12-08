@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0068FF" />
+  <title>Zalo & Telegram Dual Chat</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- ==================== OPTIONAL MULTI-DEVICE SYNC MODAL ==================== -->
+  <div class="web-auth-gate hidden" id="webAuthGate">
+    <div class="web-auth-card">
+      <button class="icon-btn" id="closeWebAuthBtn" title="Đóng" style="position:absolute;top:12px;right:12px;">✕</button>
+      <div class="web-auth-logo">
+        <img src="/icon.svg" alt="Logo" style="width:48px;height:48px;" />
+      </div>
+      <h2 style="margin:0 0 4px;text-align:center;font-size:19px;">Đồng bộ không gian sang máy khác</h2>
+      <p style="margin:0 0 16px;text-align:center;font-size:12.5px;color:var(--text-secondary);">
+        Tùy chọn lưu không gian Zalo + Telegram hiện tại thành tài khoản để mở lại trên máy tính/điện thoại khác.
+      </p>
+
+      <div class="sub-tabs" style="margin-bottom:16px;" id="webAuthTabs">
+        <button class="sub-tab active" data-wmode="register" style="background:var(--zalo-blue);color:#fff;">Lưu tài khoản mới</button>
+        <button class="sub-tab" data-wmode="login">Đăng nhập tài khoản cũ</button>
+      </div>
+
+      <div id="webAuthError" class="status-banner err hidden" style="margin-bottom:12px;"></div>
+
+      <form id="webAuthForm">
+        <div class="field-group" id="webAuthNameWrap">
+          <label>Tên hiển thị</label>
+          <input type="text" class="field-input" id="webAuthDisplayName" placeholder="Ví dụ: Nguyễn Văn A" />
+        </div>
+        <div class="field-group">
+          <label>Tên đăng nhập</label>
+          <input type="text" class="field-input" id="webAuthUsername" placeholder="3–32 ký tự không dấu (vd: minh123)" autocomplete="username" required />
+        </div>
+        <div class="field-group">
+          <label>Mật khẩu</label>
+          <input type="password" class="field-input" id="webAuthPassword" placeholder="Nhập mật khẩu..." autocomplete="current-password" required />
+        </div>
+        <div class="field-group hidden" id="webAuthInviteWrap">
+          <label>Mã mời đăng ký</label>
+          <input type="text" class="field-input" id="webAuthInvite" placeholder="Nhập mã mời từ quản trị viên..." />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;" id="webAuthSubmitBtn">Lưu tài khoản đồng bộ</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- ==================== DESKTOP LEFT RAIL (ZALO STYLE) ==================== -->
+    <nav class="nav-rail" aria-label="Điều hướng chính">
+      <div class="rail-avatar-wrap" id="railProfileBtn" title="Tài khoản Zalo & Telegram">
+        <div class="rail-avatar" id="railAvatar">ZT</div>
+        <div class="rail-status-dots">
+          <span class="dot-mini zalo" id="railDotZalo" title="Zalo"></span>
+          <span class="dot-mini tg" id="railDotTg" title="Telegram"></span>
+        </div>
+      </div>
+
+      <button class="rail-btn active" data-nav="chats" title="Tin nhắn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span class="badge-count hidden" id="railUnreadBadge">0</span>
+      </button>
+
+      <button class="rail-btn" data-nav="contacts" title="Danh bạ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </button>
+
+      <button class="rail-btn" data-nav="tools" title="Cloud & Tiện ích">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      </button>
+
+      <button class="rail-btn" id="railSplitBtn" title="Bật/Tắt chế độ chia đôi song song (Zalo | Telegram)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+      </button>
+
+      <div class="rail-spacer"></div>
+
+      <button class="rail-btn" id="railAuthBtn" title="Kết nối Zalo & Telegram">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h2v2h-2zM19 14h2v2h-2z"/></svg>
+      </button>
+
+      <button class="rail-btn" data-nav="profile" title="Cá nhân & Cài đặt">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </nav>
+
+    <!-- ==================== UNIFIED VIEW (ZALO MOBILE + DESKTOP) ==================== -->
+    <div class="unified-container" id="unifiedView">
+      <!-- SIDEBAR -->
+      <aside class="sidebar">
+        <div class="sidebar-top-header">
+          <div class="search-pill">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="globalSearchInput" placeholder="Tìm kiếm hội thoại, bạn bè..." autocomplete="off" />
+          </div>
+          <button class="icon-btn-light" id="topAddFriendBtn" title="Thêm bạn / Tìm kiếm SĐT & Username">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </button>
+          <button class="icon-btn-light" id="topCreateGroupBtn" title="Tạo nhóm chat mới">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </button>
+          <button class="icon-btn-light" id="topSplitToggleBtn" title="Chế độ chia đôi song song Zalo | Telegram">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+          </button>
+        </div>
+
+        <!-- Live dual connection strip -->
+        <div class="conn-bar">
+          <div class="conn-pill zalo" id="connPillZalo" title="Nhấn để đăng nhập / quản lý Zalo Web">
+            <span class="status-dot"></span>
+            <span class="label-trunc" id="connTextZalo">Zalo: Chưa đăng nhập</span>
+          </div>
+          <div class="conn-pill tg" id="connPillTg" title="Nhấn để đăng nhập / quản lý Telegram Web">
+            <span class="status-dot"></span>
+            <span class="label-trunc" id="connTextTg">Telegram: Chưa đăng nhập</span>
+          </div>
+        </div>
+
+        <!-- TAB: CHATS -->
+        <div id="tabPanelChats" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div class="filter-chips" id="chatFilterChips">
+            <button class="chip active" data-filter="all">Tất cả</button>
+            <button class="chip" data-filter="zalo">Zalo</button>
+            <button class="chip" data-filter="telegram">Telegram</button>
+            <button class="chip" data-filter="unread">Chưa đọc</button>
+            <button class="chip" data-filter="group">Nhóm</button>
+          </div>
+          <div class="label-bar" id="labelFilterBar"></div>
+          <div class="sidebar-body" id="conversationList"></div>
+        </div>
+
+        <!-- TAB: CONTACTS -->
+        <div id="tabPanelContacts" class="sidebar-body hidden">
+          <div class="tab-section">
+            <div style="display:flex;gap:8px;margin-bottom:12px;">
+              <button class="btn btn-primary btn-sm" style="flex:1" id="contactsFindBtn">+ Tìm bạn SĐT / @user</button>
+              <button class="btn btn-outline btn-sm" id="contactsRefreshBtn">Đồng bộ</button>
+            </div>
+            <div class="sub-tabs" style="margin-bottom:12px;" id="contactSubTabs">
+              <button class="sub-tab active" data-ctab="zalo-friends">Bạn Zalo</button>
+              <button class="sub-tab" data-ctab="zalo-groups">Nhóm Zalo</button>
+              <button class="sub-tab" data-ctab="tg-friends">Bạn TG</button>
+              <button class="sub-tab" data-ctab="tg-groups">Nhóm TG</button>
+            </div>
+            <div id="contactsListContent"></div>
+          </div>
+        </div>
+
+        <!-- TAB: TOOLS / CLOUD -->
+        <div id="tabPanelTools" class="sidebar-body hidden">
+          <div class="tab-section">
+            <div class="section-card">
+              <h4>Lưu trữ cá nhân (Cloud)</h4>
+              <button class="action-row-btn" id="openZaloCloudBtn">
+                <div class="action-icon-circle" style="background:var(--zalo-blue);">☁️</div>
+                <div>
+                  <div style="font-weight:700;">Cloud của tôi (Zalo)</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Lưu trữ ảnh, tệp, ghi chú riêng trên Zalo</div>
+                </div>
+              </button>
+              <button class="action-row-btn" id="openTgSavedBtn">
+                <div class="action-icon-circle" style="background:var(--tg-blue);">🔖</div>
+                <div>
+                  <div style="font-weight:700;">Saved Messages (Telegram)</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Kho lưu trữ không giới hạn của Telegram</div>
+                </div>
+              </button>
+            </div>
+
+            <div class="section-card">
+              <h4>Tiện ích nhắn tin kiểu Zalo App</h4>
+              <button class="action-row-btn" id="openQuickMsgModalBtn">
+                <div class="action-icon-circle" style="background:#f59e0b;">⚡</div>
+                <div>
+                  <div style="font-weight:700;">Tin nhắn nhanh (/tắt)</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Gõ / để chèn nhanh mẫu câu trả lời</div>
+                </div>
+              </button>
+              <button class="action-row-btn" id="openLabelsModalBtn">
+                <div class="action-icon-circle" style="background:#ec4899;">🏷️</div>
+                <div>
+                  <div style="font-weight:700;">Thẻ phân loại (All-in-One)</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Gắn thẻ Khách hàng, Công việc... cho cả Zalo & Telegram</div>
+                </div>
+              </button>
+              <button class="action-row-btn" id="toolsSplitViewBtn">
+                <div class="action-icon-circle" style="background:#7c3aed;">🪟</div>
+                <div>
+                  <div style="font-weight:700;">Chế độ chia đôi Song Song</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Mở Zalo bên trái & Telegram bên phải cùng lúc</div>
+                </div>
+              </button>
+              <button class="action-row-btn" id="toolsCreateGroupBtn">
+                <div class="action-icon-circle" style="background:#16a34a;">👥</div>
+                <div>
+                  <div style="font-weight:700;">Tạo nhóm chat mới</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Tạo nhóm trên Zalo hoặc Telegram</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: PROFILE & SETTINGS -->
+        <div id="tabPanelProfile" class="sidebar-body hidden">
+          <div class="tab-section">
+            <div class="section-card">
+              <h4>Không gian All-in-One của bạn</h4>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+                <div>
+                  <div style="font-weight:700;font-size:14.5px;" id="webUserDisplayName">Không gian trên thiết bị này</div>
+                  <div style="font-size:12px;color:var(--text-secondary);" id="webUserHandle">Riêng tư theo trình duyệt • Không cần đăng ký</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-outline btn-sm" style="flex:1;" id="btnOpenSyncModal">Đồng bộ / Chuyển tài khoản</button>
+                <button class="btn btn-danger btn-sm hidden" id="btnWebLogout">Thoát TK</button>
+              </div>
+            </div>
+
+            <div class="section-card">
+              <h4>Tài khoản đang kết nối song song</h4>
+              <div id="profileAccountsBox"></div>
+              <button class="btn btn-primary" style="width:100%;margin-top:10px;" id="profileManageAuthBtn">Quản lý đăng nhập Zalo & Telegram</button>
+            </div>
+
+            <div class="section-card">
+              <h4>Cài đặt ứng dụng</h4>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;">
+                <span>Chế độ giao diện tối (Dark Mode)</span>
+                <input type="checkbox" id="setDarkMode" />
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;">
+                <span>Âm thanh khi có tin nhắn mới</span>
+                <input type="checkbox" id="setSoundEnabled" checked />
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;">
+                <span>Thông báo nổi trình duyệt</span>
+                <input type="checkbox" id="setDesktopNotify" checked />
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;">
+                <span>Nhấn Enter để gửi tin nhắn</span>
+                <input type="checkbox" id="setEnterSend" checked />
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- MAIN CHAT PANE -->
+      <main class="chat-pane" id="mainChatPane">
+        <div class="chat-empty-state" id="chatEmptyState">
+          <div class="empty-hero-icon">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </div>
+          <h2 style="margin:0;color:var(--text-primary);font-size:20px;">Zalo & Telegram Dual Chat</h2>
+          <p style="margin:0;max-width:420px;line-height:1.55;">
+            Đăng nhập song song tài khoản <strong>Zalo Web</strong> và <strong>Telegram Web</strong> trên cùng một ứng dụng với giao diện chuẩn App Zalo điện thoại.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px;">
+            <button class="btn btn-primary" id="emptyOpenAuthBtn">Đăng nhập Zalo / Telegram</button>
+            <button class="btn btn-outline" id="emptyOpenSplitBtn">Mở chế độ Chia đôi Song Song</button>
+          </div>
+        </div>
+
+        <div id="activeChatWrapper" class="hidden" style="display:flex;flex-direction:column;height:100%;min-height:0;">
+          <!-- Chat Header -->
+          <div class="chat-header">
+            <div class="chat-header-left">
+              <button class="back-btn-mobile" id="mobileBackBtn" title="Quay lại">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div class="avatar-box" id="chatHeaderAvatar"></div>
+              <div class="chat-title-wrap">
+                <div class="chat-title">
+                  <span id="chatHeaderName" style="overflow:hidden;text-overflow:ellipsis;"></span>
+                  <span class="platform-tag zalo" id="chatHeaderPlatformTag">Zalo</span>
+                </div>
+                <div class="chat-subtitle" id="chatHeaderSubtitle">Trực tuyến</div>
+              </div>
+            </div>
+            <div class="chat-header-actions">
+              <button class="icon-btn" id="btnAssignLabels" title="Gắn thẻ phân loại (Khách hàng, Công việc...)">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+              </button>
+              <button class="icon-btn" id="btnToggleInChatSearch" title="Tìm tin nhắn trong hội thoại">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </button>
+              <button class="icon-btn" id="btnPinConv" title="Ghim / Bỏ ghim hội thoại">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+              </button>
+              <button class="icon-btn" id="btnMuteConv" title="Tắt / Bật thông báo">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </button>
+              <button class="icon-btn" id="btnToggleInfoDrawer" title="Thông tin hội thoại">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- In-chat search -->
+          <div class="inchat-search hidden" id="inChatSearchBar">
+            <input type="text" id="inChatSearchInput" placeholder="Nhập từ khóa để lọc tin nhắn..." />
+            <span id="inChatSearchCount" style="font-size:12px;color:var(--text-secondary);"></span>
+            <button class="btn btn-outline btn-sm" id="closeInChatSearch">Đóng</button>
+          </div>
+
+          <!-- Messages Stream -->
+          <div class="messages-scroll" id="messagesScroll"></div>
+
+          <!-- Composer -->
+          <div class="composer-area" id="composerArea">
+            <!-- Quick messages popup -->
+            <div class="quick-msg-popup hidden" id="quickMsgPopup"></div>
+
+            <!-- Emoji & Sticker tray -->
+            <div class="picker-tray hidden" id="pickerTray">
+              <div class="picker-tabs">
+                <button class="picker-tab active" data-ptab="emoji">Emoji</button>
+                <button class="picker-tab" data-ptab="sticker">Sticker Zalo</button>
+              </div>
+              <div class="picker-content" id="pickerEmojiPane">
+                <div class="emoji-grid" id="emojiGrid"></div>
+              </div>
+              <div class="picker-content hidden" id="pickerStickerPane">
+                <div style="display:flex;gap:6px;">
+                  <input type="text" class="field-input" id="stickerSearchInput" placeholder="Tìm sticker Zalo (vd: hello, love, ok)..." style="padding:6px 10px;" />
+                  <button class="btn btn-primary btn-sm" id="stickerSearchBtn">Tìm</button>
+                </div>
+                <div class="sticker-grid" id="stickerGrid">
+                  <div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:20px;font-size:12.5px;">Nhập từ khóa hoặc nhấn Tìm để tải sticker Zalo thật</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Reply / Edit banner -->
+            <div class="reply-banner hidden" id="replyBanner">
+              <div class="reply-banner-body">
+                <div style="font-size:12px;font-weight:700;color:var(--zalo-blue);" id="replyBannerTitle">Đang trả lời</div>
+                <div style="font-size:12.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="replyBannerText"></div>
+              </div>
+              <button class="icon-btn" id="cancelReplyBtn" title="Hủy">✕</button>
+            </div>
+
+            <!-- Pending files preview -->
+            <div class="attachments-preview hidden" id="attachmentsPreview"></div>
+
+            <!-- Main input row -->
+            <div class="composer-row">
+              <button class="icon-btn" id="btnTogglePicker" title="Emoji & Sticker">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+              </button>
+
+              <div class="composer-input-wrap" id="composerInputWrap">
+                <textarea class="composer-textarea" id="messageInput" rows="1" placeholder="Tin nhắn (gõ / cho tin nhắn nhanh, dán ảnh Ctrl+V)..."></textarea>
+              </div>
+
+              <div class="voice-recording-bar hidden" id="voiceRecordingBar">
+                <span><span class="rec-dot"></span>Đang ghi âm: <span id="recTimer">00:00</span></span>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn btn-outline btn-sm" id="cancelVoiceBtn">Hủy</button>
+                  <button class="btn btn-primary btn-sm" id="sendVoiceBtn">Gửi thoại</button>
+                </div>
+              </div>
+
+              <button class="icon-btn" id="btnQuickMsgTrigger" title="Tin nhắn nhanh">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </button>
+
+              <button class="icon-btn" id="btnVoiceRecord" title="Ghi âm tin nhắn thoại">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              </button>
+
+              <button class="icon-btn" id="btnAttachFile" title="Gửi ảnh / tài liệu">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </button>
+              <input type="file" id="hiddenFileInput" multiple class="hidden" />
+
+              <button class="send-btn" id="btnSendMessage" title="Gửi tin nhắn">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT INFO DRAWER -->
+      <aside class="info-drawer hidden" id="infoDrawer">
+        <div class="info-header">
+          <span>Thông tin hội thoại</span>
+          <button class="icon-btn" id="closeInfoDrawerBtn">✕</button>
+        </div>
+        <div id="infoDrawerContent"></div>
+      </aside>
+    </div>
+
+    <!-- ==================== DUAL SPLIT VIEW (ZALO LEFT | TELEGRAM RIGHT) ==================== -->
+    <div class="split-container hidden" id="splitView">
+      <!-- LEFT HALF: ZALO -->
+      <section class="split-half" data-split-platform="zalo">
+        <div class="split-top-bar zalo">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="background:#fff;color:var(--zalo-blue);width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:900;">Z</span>
+            <span id="splitZaloTitle">Zalo Web</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="openAuthModal('zalo')">Tài khoản</button>
+            <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="toggleSplitMode(false)">Thoát chia đôi</button>
+          </div>
+        </div>
+        <div class="split-body">
+          <div class="split-list" id="splitListZalo"></div>
+          <div class="split-chat-col" id="splitChatZalo"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT HALF: TELEGRAM -->
+      <section class="split-half" data-split-platform="telegram">
+        <div class="split-top-bar telegram">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="background:#fff;color:var(--tg-blue);width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:900;">✈</span>
+            <span id="splitTgTitle">Telegram Web</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="openAuthModal('telegram')">Tài khoản</button>
+          </div>
+        </div>
+        <div class="split-body">
+          <div class="split-list" id="splitListTelegram"></div>
+          <div class="split-chat-col" id="splitChatTelegram"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== MOBILE BOTTOM NAV BAR (ZALO MOBILE APP) ==================== -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav">
+      <button class="m-nav-btn active" data-nav="chats">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>Tin nhắn</span>
+        <span class="badge-count hidden" id="mobileUnreadBadge" style="top:4px;right:20%;">0</span>
+      </button>
+      <button class="m-nav-btn" data-nav="contacts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Danh bạ</span>
+      </button>
+      <button class="m-nav-btn" data-nav="tools">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Tiện ích</span>
+      </button>
+      <button class="m-nav-btn" data-nav="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Cá nhân</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL: DUAL AUTH (ZALO + TELEGRAM) ==================== -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>Kết nối song song Zalo Web & Telegram Web</span>
+        <button class="icon-btn" onclick="closeModal('authModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="dual-auth-grid">
+          <!-- ZALO AUTH PANEL -->
+          <div class="auth-panel">
+            <div class="auth-panel-head">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--zalo-blue);">
+                <span class="platform-tag zalo">Zalo</span> Zalo Web (QR)
+              </div>
+              <span id="authZaloBadge" style="font-size:12px;font-weight:600;color:var(--text-secondary);">Chưa kết nối</span>
+            </div>
+
+            <div id="authZaloStatusBox" class="status-banner info">
+              Mở app Zalo trên điện thoại → Quét mã QR để đăng nhập song song.
+            </div>
+
+            <div class="qr-box" id="zaloQrBox">
+              Nhấn "Tạo mã QR Zalo" để bắt đầu đăng nhập
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+              <button class="btn btn-primary btn-sm" id="btnZaloStartQr">Tạo mã QR Zalo</button>
+              <button class="btn btn-outline btn-sm" id="btnZaloReconnect">Kết nối phiên cũ</button>
+              <button class="btn btn-danger btn-sm hidden" id="btnZaloLogout">Đăng xuất Zalo</button>
+            </div>
+          </div>
+
+          <!-- TELEGRAM AUTH PANEL -->
+          <div class="auth-panel">
+            <div class="auth-panel-head">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--tg-blue);">
+                <span class="platform-tag telegram">TG</span> Telegram Web
+              </div>
+              <span id="authTgBadge" style="font-size:12px;font-weight:600;color:var(--text-secondary);">Chưa kết nối</span>
+            </div>
+
+            <div id="authTgStatusBox" class="status-banner info">
+              Đăng nhập tài khoản Telegram thật bằng mã QR hoặc Số điện thoại.
+            </div>
+
+            <!-- API Credentials Collapsible -->
+            <details id="tgCredDetails" open style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;padding:10px;">
+              <summary style="cursor:pointer;font-weight:600;font-size:12.5px;color:var(--tg-blue);">
+                Cấu hình Telegram API ID & API Hash (nhập 1 lần)
+              </summary>
+              <div style="margin-top:8px;font-size:11.5px;color:var(--text-secondary);line-height:1.45;margin-bottom:8px;">
+                1. Truy cập <a href="https://my.telegram.org" target="_blank" style="color:var(--tg-blue);font-weight:600;">my.telegram.org</a> → Đăng nhập SĐT.<br />
+                2. Chọn <strong>API development tools</strong> → Tạo app để lấy <code>api_id</code> & <code>api_hash</code> miễn phí.
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:6px;">
+                <input type="text" class="field-input" id="tgApiIdInput" placeholder="API ID (vd: 20401234)" style="padding:7px 9px;" />
+                <input type="password" class="field-input" id="tgApiHashInput" placeholder="API Hash" style="padding:7px 9px;" />
+              </div>
+              <button class="btn btn-tg btn-sm" style="width:100%;" id="btnSaveTgCreds">Lưu API ID & Hash</button>
+            </details>
+
+            <!-- Login method tabs -->
+            <div class="sub-tabs" id="tgAuthModeTabs">
+              <button class="sub-tab active" data-tgmode="qr">Quét mã QR</button>
+              <button class="sub-tab" data-tgmode="phone">Số điện thoại</button>
+            </div>
+
+            <!-- TG QR mode -->
+            <div id="tgModeQrBox">
+              <div class="qr-box" id="tgQrBox">
+                Mở Telegram điện thoại → Cài đặt → Thiết bị → Liên kết thiết bị
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;">
+                <button class="btn btn-tg btn-sm" id="btnTgStartQr">Tạo mã QR Telegram</button>
+                <button class="btn btn-outline btn-sm" id="btnTgReconnect">Kết nối phiên cũ</button>
+                <button class="btn btn-danger btn-sm hidden" id="btnTgLogout">Đăng xuất TG</button>
+              </div>
+            </div>
+
+            <!-- TG Phone mode -->
+            <div id="tgModePhoneBox" class="hidden">
+              <div class="field-group">
+                <label>Số điện thoại (kèm mã quốc gia)</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="text" class="field-input" id="tgPhoneInput" placeholder="+84912345678" />
+                  <button class="btn btn-tg btn-sm" id="btnTgSendCode">Gửi mã</button>
+                </div>
+              </div>
+              <div class="field-group hidden" id="tgOtpStep">
+                <label>Mã OTP gửi về Telegram của bạn</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="text" class="field-input" id="tgOtpInput" placeholder="Nhập mã 5 số..." />
+                  <button class="btn btn-tg btn-sm" id="btnTgVerifyOtp">Xác nhận</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TG 2FA Password step (shared for both QR & Phone) -->
+            <div class="field-group hidden" id="tg2faStep" style="background:var(--bg-surface);padding:10px;border-radius:10px;border:1px solid var(--tg-blue);">
+              <label id="tg2faLabel">Mật khẩu xác minh 2 bước (2FA)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="password" class="field-input" id="tg2faInput" placeholder="Nhập mật khẩu 2FA..." />
+                <button class="btn btn-tg btn-sm" id="btnTgVerify2fa">Đăng nhập</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FORWARD MESSAGE (CROSS-PLATFORM!) ==================== -->
+  <div class="modal-backdrop hidden" id="forwardModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span>Chuyển tiếp tin nhắn (Zalo ↔ Telegram)</span>
+        <button class="icon-btn" onclick="closeModal('forwardModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" class="field-input" id="forwardSearchInput" placeholder="Tìm người nhận trên Zalo hoặc Telegram..." style="margin-bottom:10px;" />
+        <div id="forwardTargetsList" style="max-height:360px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD FRIEND / SEARCH ==================== -->
+  <div class="modal-backdrop hidden" id="findFriendModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span>Tìm bạn / Nhắn tin mới</span>
+        <button class="icon-btn" onclick="closeModal('findFriendModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="sub-tabs" style="margin-bottom:14px;" id="findPlatformTabs">
+          <button class="sub-tab active" data-fplat="zalo">Tìm Zalo (SĐT)</button>
+          <button class="sub-tab" data-fplat="telegram">Tìm Telegram (@user)</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:14px;">
+          <input type="text" class="field-input" id="findQueryInput" placeholder="Nhập số điện thoại Zalo (vd: 0912345678)..." />
+          <button class="btn btn-primary btn-sm" id="btnDoFindUser">Tìm</button>
+        </div>
+        <div id="findUserResults"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREATE GROUP ==================== -->
+  <div class="modal-backdrop hidden" id="createGroupModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span>Tạo nhóm chat mới</span>
+        <button class="icon-btn" onclick="closeModal('createGroupModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label>Nền tảng</label>
+          <select class="field-input" id="cgPlatformSelect">
+            <option value="zalo">Zalo</option>
+            <option value="telegram">Telegram</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>Tên nhóm</label>
+          <input type="text" class="field-input" id="cgNameInput" placeholder="Nhập tên nhóm..." />
+        </div>
+        <div class="field-group">
+          <label>Chọn thành viên</label>
+          <div id="cgMembersList" style="max-height:220px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px;padding:6px;"></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;" id="btnConfirmCreateGroup">Tạo nhóm ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: QUICK MESSAGES MANAGER ==================== -->
+  <div class="modal-backdrop hidden" id="quickMsgModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span>Quản lý tin nhắn nhanh (/tắt)</span>
+        <button class="icon-btn" onclick="closeModal('quickMsgModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input type="text" class="field-input" id="qmNewKey" placeholder="/phimtat" style="width:110px;" />
+          <input type="text" class="field-input" id="qmNewContent" placeholder="Nội dung tin nhắn nhanh..." style="flex:1;" />
+          <button class="btn btn-primary btn-sm" id="btnAddQuickMsg">Thêm</button>
+        </div>
+        <div id="qmManageList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MANAGE / ASSIGN LABELS (ZALO TAGS) ==================== -->
+  <div class="modal-backdrop hidden" id="labelsModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span id="labelsModalTitle">Thẻ phân loại hội thoại</span>
+        <button class="icon-btn" onclick="closeModal('labelsModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="assignLabelsSection" class="hidden" style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border-color);">
+          <div style="font-weight:700;font-size:13px;margin-bottom:8px;" id="assignLabelsHeading">Gắn thẻ cho hội thoại hiện tại</div>
+          <div id="assignLabelsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Tạo / Quản lý thẻ phân loại</div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input type="color" id="newLabelColor" value="#0068ff" style="width:40px;height:38px;border:1px solid var(--border-color);border-radius:8px;padding:2px;background:var(--bg-app);cursor:pointer;" />
+          <input type="text" class="field-input" id="newLabelName" placeholder="Tên thẻ mới (vd: VIP, Chốt đơn)..." style="flex:1;" />
+          <button class="btn btn-primary btn-sm" id="btnAddLabel">Thêm</button>
+        </div>
+        <div id="manageLabelsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ZALO POLL / REMINDER ==================== -->
+  <div class="modal-backdrop hidden" id="zaloExtraModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span id="zaloExtraTitle">Tiện ích Zalo</span>
+        <button class="icon-btn" onclick="closeModal('zaloExtraModal')">✕</button>
+      </div>
+      <div class="modal-body" id="zaloExtraBody"></div>
+    </div>
+  </div>
+
+  <!-- Floating reaction picker -->
+  <div class="reaction-popover hidden" id="reactionPopover">
+    <button data-emoji="❤️">❤️</button>
+    <button data-emoji="👍">👍</button>
+    <button data-emoji="😆">😆</button>
+    <button data-emoji="😮">😮</button>
+    <button data-emoji="😢">😢</button>
+    <button data-emoji="😠">😠</button>
+  </div>
+
+  <!-- Lightbox -->
+  <div class="lightbox hidden" id="imageLightbox" onclick="this.classList.add('hidden')">
+    <img id="lightboxImg" src="" alt="Preview" />
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

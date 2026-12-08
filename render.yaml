@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: zalo-telegram-dual-chat
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm install --omit=dev --no-audit --no-fund
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    disk:
+      name: chattool-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: IDLE_TIMEOUT_MINUTES
+        value: "45"
+      # (Tùy chọn) Đặt mã mời nếu chỉ muốn người có mã mới đăng ký được. Để trống = mở tự do:
+      - key: INVITE_CODE
+        value: ""
+      # (Tùy chọn khuyến nghị) Đặt sẵn Telegram API ID & API Hash từ https://my.telegram.org
+      # để người dùng của bạn chỉ cần quét QR Telegram ngay, không phải tự lấy API key:
+      - key: DEFAULT_TELEGRAM_API_ID
+        sync: false
+      - key: DEFAULT_TELEGRAM_API_HASH
+        sync: false
