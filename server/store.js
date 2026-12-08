@@ -56,6 +56,16 @@ class LocalStore {
         { id: "lbl_bb", name: "Bạn bè", color: "#8b5cf6" }
       ],
       conversationLabels: {}, // key: `${platform}:${threadId}` -> Array<labelId>
+      kqxs: {
+        enabled: false,
+        regions: ["mb"],
+        includeLoHeadTail: true,
+        headerText: "",
+        footerText: "",
+        recipients: [], // [{ key, platform, threadId, threadType, name }]
+        lastSentDates: {}, // { mb: "09/12/2026" }
+        logs: [] // [{ ts, region, date, okCount, failCount, manual, note }]
+      },
       pinnedLocal: [],
       mutedLocal: [],
       nicknames: {},
@@ -256,6 +266,68 @@ class LocalStore {
     else this.meta.conversationLabels[chatKey] = clean;
     this._scheduleMetaSave();
     return this.meta.conversationLabels;
+  }
+
+  getKqxsConfig() {
+    const def = {
+      enabled: false,
+      regions: ["mb"],
+      includeLoHeadTail: true,
+      headerText: "",
+      footerText: "",
+      recipients: [],
+      lastSentDates: {},
+      logs: []
+    };
+    if (!this.meta.kqxs || typeof this.meta.kqxs !== "object") {
+      this.meta.kqxs = def;
+    }
+    return {
+      ...def,
+      ...this.meta.kqxs,
+      regions: Array.isArray(this.meta.kqxs.regions) && this.meta.kqxs.regions.length ? this.meta.kqxs.regions : ["mb"],
+      recipients: Array.isArray(this.meta.kqxs.recipients) ? this.meta.kqxs.recipients : [],
+      lastSentDates: this.meta.kqxs.lastSentDates && typeof this.meta.kqxs.lastSentDates === "object" ? this.meta.kqxs.lastSentDates : {},
+      logs: Array.isArray(this.meta.kqxs.logs) ? this.meta.kqxs.logs : []
+    };
+  }
+
+  updateKqxsConfig(patch) {
+    const cur = this.getKqxsConfig();
+    const next = { ...cur };
+    if (typeof patch.enabled === "boolean") next.enabled = patch.enabled;
+    if (Array.isArray(patch.regions)) {
+      const valid = patch.regions.filter((r) => ["mb", "mt", "mn"].includes(r));
+      next.regions = valid.length ? Array.from(new Set(valid)) : ["mb"];
+    }
+    if (typeof patch.includeLoHeadTail === "boolean") next.includeLoHeadTail = patch.includeLoHeadTail;
+    if (typeof patch.headerText === "string") next.headerText = patch.headerText.slice(0, 300);
+    if (typeof patch.footerText === "string") next.footerText = patch.footerText.slice(0, 300);
+    if (Array.isArray(patch.recipients)) {
+      next.recipients = patch.recipients
+        .filter((r) => r && r.platform && r.threadId)
+        .map((r) => ({
+          key: `${r.platform}:${String(r.threadId)}`,
+          platform: String(r.platform),
+          threadId: String(r.threadId),
+          threadType: String(r.threadType || "user"),
+          name: String(r.name || r.threadId)
+        }));
+    }
+    if (patch.lastSentDates && typeof patch.lastSentDates === "object") {
+      next.lastSentDates = { ...cur.lastSentDates, ...patch.lastSentDates };
+    }
+    this.meta.kqxs = next;
+    this._scheduleMetaSave();
+    return this.getKqxsConfig();
+  }
+
+  appendKqxsLog(entry) {
+    const cur = this.getKqxsConfig();
+    const logs = [entry, ...(cur.logs || [])].slice(0, 30);
+    this.meta.kqxs = { ...cur, logs };
+    this._scheduleMetaSave();
+    return this.getKqxsConfig();
   }
 
   getSettings() {

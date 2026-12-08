@@ -15,6 +15,8 @@ const STATE = {
   labels: [],
   conversationLabels: {}, // chatKey -> [labelId]
   activeLabelFilter: "", // "" = all labels
+  kqxs: { enabled: false, regions: ["mb"], includeLoHeadTail: true, headerText: "", footerText: "", recipients: [], lastSentDates: {}, logs: [] },
+  kqxsDraftSelected: new Map(), // key -> recipient obj
   conversations: [],
   contacts: { zalo: { friends: [], groups: [] }, telegram: { friends: [], groups: [] } },
   messagesByKey: new Map(), // key: `${platform}:${threadId}` -> Array<Message>
@@ -235,11 +237,27 @@ function handleWsEvent(type, payload) {
     STATE.quickMessages = payload.quickMessages || [];
     if (Array.isArray(payload.labels)) STATE.labels = payload.labels;
     if (payload.conversationLabels) STATE.conversationLabels = payload.conversationLabels;
+    if (payload.kqxs) STATE.kqxs = payload.kqxs;
     applySettingsUI();
     updateConnectionUI();
     renderLabelFilterBar();
+    updateKqxsBadgeUI();
     loadConversations();
     loadContacts();
+    return;
+  }
+
+  if (type === "kqxs_updated") {
+    if (payload.config) STATE.kqxs = payload.config;
+    updateKqxsBadgeUI();
+    if (!$("kqxsModal").classList.contains("hidden")) renderKqxsLogs();
+    if (payload.lastRun) {
+      const r = payload.lastRun;
+      showToast(
+        `🎰 Đã ${r.manual ? "gửi" : "tự động gửi"} KQXS ${r.regionLabel} (${r.resultDate}): ${r.okCount} thành công${r.failCount ? `, ${r.failCount} lỗi` : ""}`,
+        r.failCount ? "info" : "success"
+      );
+    }
     return;
   }
 
@@ -1804,6 +1822,18 @@ function bindEvents() {
   $("btnAssignLabels").addEventListener("click", () => openLabelsModal(true));
   $("openLabelsModalBtn").addEventListener("click", () => openLabelsModal(false));
   $("btnAddLabel").addEventListener("click", addNewLabel);
+  $("railKqxsBtn").addEventListener("click", openKqxsModal);
+  $("openKqxsModalBtn").addEventListener("click", openKqxsModal);
+  $("btnKqxsPreview").addEventListener("click", previewKqxs);
+  $("btnKqxsSave").addEventListener("click", saveKqxsConfig);
+  $("btnKqxsSendNow").addEventListener("click", sendKqxsNow);
+  $("kqxsRecipSearch").addEventListener("input", renderKqxsRecipientList);
+  $("kqxsRecipFilter").addEventListener("change", renderKqxsRecipientList);
+  $("btnKqxsSelectAll").addEventListener("click", () => selectFilteredKqxsRecipients(true));
+  $("btnKqxsClearAll").addEventListener("click", () => {
+    STATE.kqxsDraftSelected.clear();
+    renderKqxsRecipientList();
+  });
   $("btnToggleInChatSearch").addEventListener("click", () => {
     $("inChatSearchBar").classList.toggle("hidden");
     if (!$("inChatSearchBar").classList.contains("hidden")) $("inChatSearchInput").focus();
@@ -2183,6 +2213,242 @@ window.sendZaloFriendReq = async function (uid) {
   }
 };
 
+/* ==================== KQXS AUTO-SEND DAILY ==================== */
+function updateKqxsBadgeUI() {
+  const b = $("kqxsToolsBadge");
+  if (!b) return;
+  const cfg = STATE.kqxs || {};
+  const count = (cfg.recipients || []).length;
+  if (cfg.enabled) {
+    b.textContent = `BẬT • ${count} nhận`;
+    b.style.background = "rgba(22,163,74,0.16)";
+    b.style.color = "var(--success)";
+  } else {
+    b.textContent = count > 0 ? `Tắt • ${count} nhận` : "Tắt";
+    b.style.background = "var(--bg-app)";
+    b.style.color = "var(--text-secondary)";
+  }
+}
+
+function getAllCandidateRecipients() {
+  const map = new Map();
+  for (const c of STATE.conversations || []) {
+    map.set(c.key, {
+      key: c.key,
+      platform: c.platform,
+      threadId: c.threadId,
+      threadType: c.threadType || "user",
+      name: c.name || c.threadId,
+      avatar: c.avatar || ""
+    });
+  }
+  const extraLists = [
+    ...(STATE.contacts?.zalo?.friends || []),
+    ...(STATE.contacts?.zalo?.groups || []),
+    ...(STATE.contacts?.telegram?.friends || []),
+    ...(STATE.contacts?.telegram?.groups || [])
+  ];
+  for (const item of extraLists) {
+    const key = `${item.platform}:${item.threadId}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        platform: item.platform,
+        threadId: item.threadId,
+        threadType: item.threadType || "user",
+        name: item.name || item.threadId,
+        avatar: item.avatar || ""
+      });
+    }
+  }
+  for (const saved of STATE.kqxsDraftSelected.values()) {
+    if (!map.has(saved.key)) map.set(saved.key, saved);
+  }
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+}
+
+async function openKqxsModal() {
+  try {
+    const res = await api("/api/kqxs/config");
+    STATE.kqxs = res.config || STATE.kqxs;
+  } catch (_) {}
+
+  const cfg = STATE.kqxs;
+  $("kqxsEnabledToggle").checked = Boolean(cfg.enabled);
+  $("kqxsIncludeLoToggle").checked = cfg.includeLoHeadTail !== false;
+  $("kqxsHeaderInput").value = cfg.headerText || "";
+  $("kqxsFooterInput").value = cfg.footerText || "";
+
+  const regionSet = new Set(cfg.regions || ["mb"]);
+  document.querySelectorAll(".kqxs-region-cb").forEach((cb) => {
+    cb.checked = regionSet.has(cb.value);
+  });
+
+  STATE.kqxsDraftSelected = new Map();
+  for (const r of cfg.recipients || []) {
+    STATE.kqxsDraftSelected.set(r.key, r);
+  }
+
+  $("kqxsRecipSearch").value = "";
+  $("kqxsRecipFilter").value = "all";
+  renderKqxsRecipientList();
+  renderKqxsLogs();
+  openModal("kqxsModal");
+}
+
+function getFilteredKqxsCandidates() {
+  const q = ($("kqxsRecipSearch").value || "").trim().toLowerCase();
+  const filter = $("kqxsRecipFilter").value || "all";
+  return getAllCandidateRecipients().filter((item) => {
+    if (filter === "zalo" && item.platform !== "zalo") return false;
+    if (filter === "telegram" && item.platform !== "telegram") return false;
+    if (filter === "selected" && !STATE.kqxsDraftSelected.has(item.key)) return false;
+    if (q && !`${item.name} ${item.threadId}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderKqxsRecipientList() {
+  $("kqxsSelectedCount").textContent = String(STATE.kqxsDraftSelected.size);
+  const box = $("kqxsRecipientList");
+  const list = getFilteredKqxsCandidates();
+  if (list.length === 0) {
+    box.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12.5px;">Chưa có hội thoại nào. Hãy đăng nhập Zalo Web hoặc Telegram Web để chọn người nhận/nhóm.</div>`;
+    return;
+  }
+  box.innerHTML = list
+    .map((item) => {
+      const checked = STATE.kqxsDraftSelected.has(item.key);
+      return `
+        <label style="display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid rgba(128,145,170,0.08);">
+          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleKqxsRecipient('${escHtml(item.key)}', this.checked)" />
+          <span class="platform-tag ${item.platform}" style="font-size:10px;">${item.platform === "zalo" ? "Zalo" : "TG"}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(item.name)}</div>
+            <div style="font-size:11px;color:var(--text-muted);">${item.threadType === "group" ? "Nhóm" : item.threadType === "channel" ? "Kênh" : "Cá nhân"} • ${escHtml(item.threadId)}</div>
+          </div>
+        </label>
+      `;
+    })
+    .join("");
+}
+
+window.toggleKqxsRecipient = function (key, checked) {
+  if (checked) {
+    const found = getAllCandidateRecipients().find((x) => x.key === key);
+    if (found) STATE.kqxsDraftSelected.set(key, found);
+  } else {
+    STATE.kqxsDraftSelected.delete(key);
+  }
+  $("kqxsSelectedCount").textContent = String(STATE.kqxsDraftSelected.size);
+};
+
+function selectFilteredKqxsRecipients(val) {
+  for (const item of getFilteredKqxsCandidates()) {
+    if (val) STATE.kqxsDraftSelected.set(item.key, item);
+    else STATE.kqxsDraftSelected.delete(item.key);
+  }
+  renderKqxsRecipientList();
+}
+
+function renderKqxsLogs() {
+  const box = $("kqxsLogsList");
+  const logs = STATE.kqxs?.logs || [];
+  if (logs.length === 0) {
+    box.innerHTML = `<div style="color:var(--text-muted);padding:10px 4px;">Chưa có lịch sử gửi KQXS nào.</div>`;
+    return;
+  }
+  box.innerHTML = logs
+    .map(
+      (l) => `
+      <div style="padding:7px 0;border-bottom:1px solid var(--border-color);">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <strong>${escHtml(l.regionLabel || l.region)} (${escHtml(l.resultDate)})</strong>
+          <span style="color:var(--text-muted);font-size:11.5px;">${escHtml(l.timeLabel || "")}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+          ${l.manual ? "Gửi thủ công" : "Tự động"} • ✅ ${l.okCount} thành công ${l.failCount ? `• ❌ ${l.failCount} lỗi` : ""}
+        </div>
+        ${l.errors?.length ? `<div style="font-size:11px;color:var(--danger);margin-top:2px;">${escHtml(l.errors.join(" | "))}</div>` : ""}
+      </div>
+    `
+    )
+    .join("");
+}
+
+function collectKqxsPayload() {
+  const regions = Array.from(document.querySelectorAll(".kqxs-region-cb:checked")).map((cb) => cb.value);
+  return {
+    enabled: $("kqxsEnabledToggle").checked,
+    regions: regions.length ? regions : ["mb"],
+    includeLoHeadTail: $("kqxsIncludeLoToggle").checked,
+    headerText: $("kqxsHeaderInput").value.trim(),
+    footerText: $("kqxsFooterInput").value.trim(),
+    recipients: Array.from(STATE.kqxsDraftSelected.values())
+  };
+}
+
+async function saveKqxsConfig() {
+  try {
+    const payload = collectKqxsPayload();
+    const res = await api("/api/kqxs/config", { method: "POST", body: payload });
+    STATE.kqxs = res.config;
+    updateKqxsBadgeUI();
+    showToast(
+      payload.enabled
+        ? `Đã bật tự động gửi KQXS hàng ngày cho ${payload.recipients.length} người nhận!`
+        : "Đã lưu cài đặt KQXS.",
+      "success"
+    );
+  } catch (e) {
+    showToast("Lỗi lưu cài đặt KQXS: " + e.message, "error");
+  }
+}
+
+async function previewKqxs() {
+  const region = $("kqxsPreviewRegion").value || "mb";
+  const box = $("kqxsPreviewBox");
+  box.textContent = "Đang tải kết quả xổ số mới nhất từ Minh Ngọc...";
+  try {
+    // Save formatting options quietly before preview so preview reflects header/footer/Lo toggle
+    await api("/api/kqxs/config", { method: "POST", body: collectKqxsPayload() }).catch(() => {});
+    const res = await api(`/api/kqxs/preview?region=${encodeURIComponent(region)}&fallback=1`);
+    box.textContent = res.messageText || "Chưa có dữ liệu.";
+  } catch (e) {
+    box.textContent = "Lỗi tải KQXS: " + e.message;
+  }
+}
+
+async function sendKqxsNow() {
+  const payload = collectKqxsPayload();
+  if (payload.recipients.length === 0) {
+    return showToast("Hãy tick chọn ít nhất 1 người nhận/nhóm ở cột bên phải trước!", "error");
+  }
+  const region = $("kqxsPreviewRegion").value || payload.regions[0] || "mb";
+  const btn = $("btnKqxsSendNow");
+  btn.disabled = true;
+  btn.textContent = "Đang gửi...";
+  try {
+    await api("/api/kqxs/config", { method: "POST", body: payload });
+    const res = await api("/api/kqxs/send-now", {
+      method: "POST",
+      body: { region, allowFallbackLatest: true }
+    });
+    STATE.kqxs = res.config || STATE.kqxs;
+    updateKqxsBadgeUI();
+    renderKqxsLogs();
+    showToast(
+      `Đã gửi KQXS ${res.result?.regionLabel || ""} (${res.result?.date || ""}): ${res.okCount} thành công${res.failCount ? `, ${res.failCount} lỗi` : ""}`,
+      res.failCount ? "info" : "success"
+    );
+  } catch (e) {
+    showToast("Gửi KQXS thất bại: " + e.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🚀 Gửi ngay bây giờ";
+  }
+}
+
 /* ==================== CONVERSATION LABELS (ALL-IN-ONE TAGS) ==================== */
 function renderLabelFilterBar() {
   const bar = $("labelFilterBar");
@@ -2343,9 +2609,11 @@ async function enterWorkspaceAfterAuth(user) {
   STATE.quickMessages = st.quickMessages || [];
   STATE.labels = st.labels || [];
   STATE.conversationLabels = st.conversationLabels || {};
+  STATE.kqxs = st.kqxs || STATE.kqxs;
   applySettingsUI();
   updateConnectionUI();
   renderLabelFilterBar();
+  updateKqxsBadgeUI();
   await loadConversations();
   await loadContacts();
 }

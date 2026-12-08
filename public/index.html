@@ -79,6 +79,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
       </button>
 
+      <button class="rail-btn" id="railKqxsBtn" title="Tự động gửi Kết quả Xổ số hàng ngày">
+        <span style="font-size:20px;line-height:1;">🎰</span>
+      </button>
+
       <div class="rail-spacer"></div>
 
       <button class="rail-btn" id="railAuthBtn" title="Kết nối Zalo & Telegram">
@@ -175,6 +179,16 @@
 
             <div class="section-card">
               <h4>Tiện ích nhắn tin kiểu Zalo App</h4>
+              <button class="action-row-btn" id="openKqxsModalBtn">
+                <div class="action-icon-circle" style="background:linear-gradient(135deg,#e11d48,#f97316);">🎰</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span>Tự động gửi Kết quả Xổ số</span>
+                    <span id="kqxsToolsBadge" style="font-size:11px;padding:2px 7px;border-radius:99px;background:var(--bg-app);color:var(--text-secondary);">Tắt</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Tự gửi KQXS (MB/MT/MN) hàng ngày cho danh sách Zalo & Telegram</div>
+                </div>
+              </button>
               <button class="action-row-btn" id="openQuickMsgModalBtn">
                 <div class="action-icon-circle" style="background:#f59e0b;">⚡</div>
                 <div>
@@ -649,6 +663,113 @@
           <button class="btn btn-primary btn-sm" id="btnAddQuickMsg">Thêm</button>
         </div>
         <div id="qmManageList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: KQXS AUTO-SEND DAILY ==================== -->
+  <div class="modal-backdrop hidden" id="kqxsModal">
+    <div class="modal-card" style="max-width:860px;">
+      <div class="modal-header">
+        <span>🎰 Cài đặt Tự động gửi Kết quả Xổ số hàng ngày</span>
+        <button class="icon-btn" onclick="closeModal('kqxsModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="dual-auth-grid">
+          <!-- LEFT COLUMN: SCHEDULE & FORMAT -->
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="section-card" style="margin-bottom:0;">
+              <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px;">
+                <div>
+                  <div style="font-weight:700;font-size:14.5px;">Bật tự động gửi KQXS hàng ngày</div>
+                  <div style="font-size:12px;color:var(--text-secondary);">Tự quét & gửi ngay khi có đủ kết quả trong ngày (giờ VN)</div>
+                </div>
+                <input type="checkbox" id="kqxsEnabledToggle" style="width:20px;height:20px;accent-color:var(--zalo-blue);" />
+              </label>
+            </div>
+
+            <div class="section-card" style="margin-bottom:0;">
+              <h4>Chọn miền tự động gửi</h4>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" class="kqxs-region-cb" value="mb" checked />
+                  <span><strong>Miền Bắc (XSMB)</strong> — tự gửi khoảng 18:28–18:35</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" class="kqxs-region-cb" value="mt" />
+                  <span><strong>Miền Trung (XSMT)</strong> — tự gửi khoảng 17:32–17:40</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" class="kqxs-region-cb" value="mn" />
+                  <span><strong>Miền Nam (XSMN)</strong> — tự gửi khoảng 16:32–16:40</span>
+                </label>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color);">
+                <input type="checkbox" id="kqxsIncludeLoToggle" checked />
+                <span>Kèm bảng <strong>Đầu - Đuôi Lô 2 số</strong> (Miền Bắc)</span>
+              </label>
+            </div>
+
+            <div class="section-card" style="margin-bottom:0;">
+              <h4>Tùy chỉnh nội dung tin nhắn</h4>
+              <div class="field-group" style="margin-bottom:8px;">
+                <label>Lời mở đầu (tùy chọn)</label>
+                <input type="text" class="field-input" id="kqxsHeaderInput" placeholder="Vd: 🔔 Gửi anh em kết quả hôm nay:" />
+              </div>
+              <div class="field-group" style="margin-bottom:0;">
+                <label>Chữ ký cuối tin (tùy chọn)</label>
+                <input type="text" class="field-input" id="kqxsFooterInput" placeholder="Vd: Chúc anh em đại thắng! 🎉" />
+              </div>
+            </div>
+
+            <div class="section-card" style="margin-bottom:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <h4 style="margin:0;">Xem trước & Gửi thủ công</h4>
+                <div style="display:flex;gap:6px;">
+                  <select class="field-input" id="kqxsPreviewRegion" style="width:auto;padding:5px 8px;font-size:12.5px;">
+                    <option value="mb">Miền Bắc</option>
+                    <option value="mt">Miền Trung</option>
+                    <option value="mn">Miền Nam</option>
+                  </select>
+                  <button class="btn btn-outline btn-sm" id="btnKqxsPreview">Xem thử</button>
+                </div>
+              </div>
+              <pre id="kqxsPreviewBox" style="margin:0;padding:10px;border-radius:10px;background:var(--bg-app);border:1px solid var(--border-color);font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;max-height:190px;overflow-y:auto;color:var(--text-primary);">Nhấn "Xem thử" để tải và xem mẫu tin nhắn KQXS thực tế.</pre>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                <button class="btn btn-primary" style="flex:1;" id="btnKqxsSave">💾 Lưu cài đặt</button>
+                <button class="btn btn-tg" style="flex:1;" id="btnKqxsSendNow">🚀 Gửi ngay bây giờ</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: RECIPIENT LIST & LOGS -->
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="section-card" style="margin-bottom:0;display:flex;flex-direction:column;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <h4 style="margin:0;">Danh sách nhận KQXS (<span id="kqxsSelectedCount">0</span>)</h4>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-outline btn-sm" id="btnKqxsSelectAll">Chọn tất</button>
+                  <button class="btn btn-outline btn-sm" id="btnKqxsClearAll">Bỏ hết</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <input type="text" class="field-input" id="kqxsRecipSearch" placeholder="Tìm tên bạn bè, nhóm Zalo / Telegram..." style="padding:7px 10px;" />
+                <select class="field-input" id="kqxsRecipFilter" style="width:110px;padding:7px 8px;">
+                  <option value="all">Tất cả</option>
+                  <option value="zalo">Zalo</option>
+                  <option value="telegram">Telegram</option>
+                  <option value="selected">Đã chọn</option>
+                </select>
+              </div>
+              <div id="kqxsRecipientList" style="max-height:290px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px;padding:4px;"></div>
+            </div>
+
+            <div class="section-card" style="margin-bottom:0;">
+              <h4>Nhật ký gửi gần đây</h4>
+              <div id="kqxsLogsList" style="max-height:185px;overflow-y:auto;font-size:12.5px;"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -12,6 +12,8 @@ const multer = require("multer");
 const { WebSocketServer } = require("ws");
 const { AuthStore, ROOT_DATA_DIR } = require("./auth");
 const { WorkspacePool } = require("./workspacePool");
+const { KqxsScheduler } = require("./kqxsScheduler");
+const { fetchRegionKqxs, formatKqxsMessage, getVietnamNow } = require("./kqxsService");
 
 const PORT = parseInt(process.env.PORT || "5090", 10);
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -23,6 +25,7 @@ app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 const authStore = new AuthStore();
 const pool = new WorkspacePool();
+const kqxsScheduler = new KqxsScheduler(pool);
 
 function asyncRoute(fn) {
   return (req, res) => {
@@ -133,7 +136,8 @@ app.get("/api/status", requireAuth, (req, res) => {
     settings: store.getSettings(),
     quickMessages: store.getQuickMessages(),
     labels: store.getLabels(),
-    conversationLabels: store.getConversationLabels()
+    conversationLabels: store.getConversationLabels(),
+    kqxs: store.getKqxsConfig()
   });
 });
 
@@ -585,6 +589,60 @@ app.post("/api/settings", requireAuth, (req, res) => {
   res.json({ success: true, settings });
 });
 
+// ==================== KQXS AUTO-SEND ENDPOINTS ====================
+app.get("/api/kqxs/config", requireAuth, (req, res) => {
+  res.json({
+    success: true,
+    config: req.workspace.store.getKqxsConfig(),
+    vnNow: getVietnamNow()
+  });
+});
+
+app.post("/api/kqxs/config", requireAuth, (req, res) => {
+  const config = req.workspace.store.updateKqxsConfig(req.body || {});
+  req.workspace.broadcast("kqxs_updated", { config });
+  res.json({ success: true, config });
+});
+
+app.get(
+  "/api/kqxs/preview",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    const region = String(req.query.region || "mb");
+    const dateStr = req.query.date ? String(req.query.date) : null;
+    const allowFallbackLatest = req.query.fallback !== "0";
+    const cfg = req.workspace.store.getKqxsConfig();
+    const result = await fetchRegionKqxs(region, dateStr, { allowFallbackLatest });
+    const messageText = formatKqxsMessage(result, {
+      includeLoHeadTail: cfg.includeLoHeadTail,
+      headerText: cfg.headerText,
+      footerText: cfg.footerText
+    });
+    res.json({
+      success: true,
+      result,
+      messageText,
+      vnNow: getVietnamNow()
+    });
+  })
+);
+
+app.post(
+  "/api/kqxs/send-now",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    const region = String(req.body.region || "mb");
+    const dateStr = req.body.date ? String(req.body.date) : null;
+    const allowFallbackLatest = Boolean(req.body.allowFallbackLatest);
+    const out = await kqxsScheduler.sendKqxsForWorkspace(req.workspace, region, {
+      manual: true,
+      dateStr,
+      allowFallbackLatest
+    });
+    res.json(out);
+  })
+);
+
 // SPA fallback
 app.get("*", (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
@@ -619,7 +677,8 @@ wss.on("connection", (ws, req) => {
           settings: space.store.getSettings(),
           quickMessages: space.store.getQuickMessages(),
           labels: space.store.getLabels(),
-          conversationLabels: space.store.getConversationLabels()
+          conversationLabels: space.store.getConversationLabels(),
+          kqxs: space.store.getKqxsConfig()
         }
       })
     );
@@ -632,15 +691,18 @@ wss.on("connection", (ws, req) => {
 });
 
 process.on("SIGINT", () => {
+  kqxsScheduler.stop();
   pool.flushAll();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
+  kqxsScheduler.stop();
   pool.flushAll();
   process.exit(0);
 });
 
 server.listen(PORT, "0.0.0.0", () => {
+  kqxsScheduler.start();
   console.log("=========================================================");
   console.log(`  Zalo + Telegram Multi-User Web Chat Tool đang chạy tại:`);
   console.log(`  -> http://localhost:${PORT}`);
