@@ -175,6 +175,16 @@ app.post(
   })
 );
 
+app.post(
+  "/api/zalo/sync-messages",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    const days = Number(req.body?.days || 14);
+    const out = await req.workspace.zalo.syncMessagesFromPhone(days);
+    res.json(out);
+  })
+);
+
 app.get(
   "/api/zalo/stickers",
   requireAuth,

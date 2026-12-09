@@ -269,6 +269,8 @@ function handleWsEvent(type, payload) {
         showToast(`Đã đăng nhập Zalo: ${payload.selfName}`, "success");
         loadConversations();
         loadContacts();
+      } else if (wasConnected && !payload.connected && payload.status === "expired") {
+        showToast(payload.error || "Phiên Zalo Web đã hết hạn, vui lòng quét lại mã QR!", "error");
       }
     } else if (payload.platform === "telegram") {
       const wasConnected = STATE.telegram.connected;
@@ -483,7 +485,16 @@ function updateConnectionUI() {
   }
 
   $("connPillZalo").classList.toggle("connected", Boolean(z.connected));
-  $("connTextZalo").textContent = z.connected ? `Zalo: ${z.selfName}` : "Zalo: Đăng nhập QR";
+  if (z.connected) {
+    $("connTextZalo").textContent = `Zalo: ${z.selfName}`;
+    $("connPillZalo").style.borderColor = "";
+  } else if (z.status === "expired") {
+    $("connTextZalo").textContent = "Zalo: Hết phiên (Quét QR)";
+    $("connPillZalo").style.borderColor = "var(--danger)";
+  } else {
+    $("connTextZalo").textContent = "Zalo: Đăng nhập QR";
+    $("connPillZalo").style.borderColor = "";
+  }
 
   $("connPillTg").classList.toggle("connected", Boolean(t.connected));
   $("connTextTg").textContent = t.connected ? `TG: ${t.selfName}` : "Telegram: Đăng nhập";
@@ -517,9 +528,16 @@ function updateAuthModalUI() {
   const t = STATE.telegram;
 
   // --- Zalo panel ---
-  $("authZaloBadge").textContent = z.connected ? `Đã kết nối (${z.selfName})` : z.status === "waiting_scan" ? "Chờ quét QR..." : "Chưa kết nối";
-  $("authZaloBadge").style.color = z.connected ? "var(--success)" : "var(--text-secondary)";
+  $("authZaloBadge").textContent = z.connected
+    ? `Đã kết nối (${z.selfName})`
+    : z.status === "waiting_scan"
+      ? "Chờ quét QR..."
+      : z.status === "expired"
+        ? "Hết phiên"
+        : "Chưa kết nối";
+  $("authZaloBadge").style.color = z.connected ? "var(--success)" : z.status === "expired" ? "var(--danger)" : "var(--text-secondary)";
   $("btnZaloLogout").classList.toggle("hidden", !z.connected);
+  $("btnZaloSyncPhone").classList.toggle("hidden", !z.connected);
   $("btnZaloReconnect").classList.toggle("hidden", !z.hasSavedSession || z.connected);
 
   const zStatus = $("authZaloStatusBox");
@@ -1963,6 +1981,23 @@ function bindEvents() {
       showToast("Đang tạo mã QR Zalo Web...");
     } catch (e) {
       showToast(e.message, "error");
+    }
+  });
+  $("btnZaloSyncPhone").addEventListener("click", async () => {
+    const btn = $("btnZaloSyncPhone");
+    btn.disabled = true;
+    btn.textContent = "Đang đồng bộ...";
+    showToast("Đang gửi yêu cầu đồng bộ tin nhắn — hãy mở app Zalo trên điện thoại nếu được hỏi xác nhận!");
+    try {
+      const res = await api("/api/zalo/sync-messages", { method: "POST", body: { days: 14 } });
+      showToast(`Đã đồng bộ ${res.messagesCount || 0} tin nhắn từ ${res.conversationsCount || 0} hội thoại!`, "success");
+      await loadConversations();
+      if (STATE.activeChat?.platform === "zalo") await loadMessagesForChat(STATE.activeChat, true);
+    } catch (e) {
+      showToast("Đồng bộ tin nhắn lỗi: " + e.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "📲 Đồng bộ tin từ ĐT";
     }
   });
   $("btnZaloReconnect").addEventListener("click", async () => {

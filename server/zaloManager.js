@@ -165,6 +165,9 @@ class ZaloManager extends EventEmitter {
     this.api = null;
     this.listenerStarted = false;
     this.loginInProgress = false;
+    this.syncInProgress = false;
+    this.hasCipherKey = false;
+    this.lastCreds = null;
 
     this.state = {
       platform: "zalo",
@@ -291,6 +294,7 @@ class ZaloManager extends EventEmitter {
               error: "Bạn đã từ chối đăng nhập trên điện thoại."
             });
           } else if (event.type === LoginQRCallbackEventType.GotLoginInfo && event.data) {
+            this.lastCreds = event.data;
             this._saveSession(event.data);
           }
         } catch (cbErr) {
@@ -328,6 +332,7 @@ class ZaloManager extends EventEmitter {
         imageMetadataGetter
       });
       const api = await zalo.login(creds);
+      this.lastCreds = creds;
       await this._attachApi(api);
       return { success: true, state: this.getStatus() };
     } catch (err) {
@@ -395,9 +400,45 @@ class ZaloManager extends EventEmitter {
       error: ""
     });
 
+    // Persist refreshed cookie jar after login so zpw_sek is always up to date
+    try {
+      if (this.lastCreds && typeof api.getCookie === "function") {
+        const jar = api.getCookie();
+        const jarJson = typeof jar?.toJSON === "function" ? jar.toJSON() : null;
+        if (jarJson && Array.isArray(jarJson.cookies) && jarJson.cookies.length > 0) {
+          this.lastCreds = { ...this.lastCreds, cookie: jarJson.cookies };
+          this._saveSession(this.lastCreds);
+        }
+      }
+    } catch (_) {}
+
     this._setupListener(api);
     // Background directory sync
     this.syncDirectory().catch((e) => console.warn("[Zalo] Initial sync warn:", e.message));
+  }
+
+  _isSessionInvalidError(err) {
+    const msg = String(err?.message || err || "").toLowerCase();
+    return (
+      msg.includes("zpw_sek") ||
+      msg.includes("session") ||
+      msg.includes("đăng nhập thất bại") ||
+      msg.includes("not logged in") ||
+      msg.includes("unauthorized") ||
+      msg.includes("cookie")
+    );
+  }
+
+  _markSessionExpired(reason) {
+    this.stopApi();
+    this._touchState({
+      connected: false,
+      status: "expired",
+      listenerActive: false,
+      error:
+        reason ||
+        "Phiên Zalo Web đã hết hạn hoặc bị đăng xuất (do mở Zalo Web ở trình duyệt/app khác). Vui lòng quét lại mã QR Zalo."
+    });
   }
 
   _buildMessageObject(rawMsg, threadTypeOverride) {
@@ -562,8 +603,12 @@ class ZaloManager extends EventEmitter {
       } catch (_) {}
     });
 
+    api.listener.on("cipher_key", () => {
+      this.hasCipherKey = true;
+    });
+
     api.listener.on("connected", () => {
-      this._touchState({ listenerActive: true, connected: true, status: "connected" });
+      this._touchState({ listenerActive: true, connected: true, status: "connected", error: "" });
       // Request recent history for both User & Group threads once connected
       setTimeout(() => {
         try {
@@ -575,9 +620,25 @@ class ZaloManager extends EventEmitter {
       }, 1200);
     });
 
-    api.listener.on("closed", () => {
+    api.listener.on("closed", (code, reason) => {
       this.listenerStarted = false;
-      this._touchState({ listenerActive: false });
+      this.hasCipherKey = false;
+      if (code === 3000 || code === 3003) {
+        console.warn(`[Zalo] Phiên bị đăng xuất (code=${code}, reason=${reason || ""})`);
+        this._markSessionExpired(
+          "Phiên Zalo Web bị ngắt do tài khoản vừa đăng nhập Zalo Web ở nơi khác (Zalo chỉ cho phép 1 phiên Web cùng lúc). Hãy quét lại mã QR."
+        );
+      } else {
+        this._touchState({ listenerActive: false });
+      }
+    });
+
+    api.listener.on("disconnected", (code) => {
+      if (code === 3000 || code === 3003) {
+        this._markSessionExpired(
+          "Phiên Zalo Web bị ngắt do tài khoản vừa đăng nhập Zalo Web ở nơi khác. Hãy quét lại mã QR."
+        );
+      }
     });
 
     api.listener.on("error", (err) => {
@@ -846,28 +907,22 @@ class ZaloManager extends EventEmitter {
 
   async getMessages(threadId, threadType = "user", limit = 80) {
     this.unreadMap.set(String(threadId), 0);
-    // Try fetching group history if group and connected
+    // Fetch recent group history via Zalo's cloud message service (replaces deprecated /api/group/history)
     if (this.api && this.state.connected) {
       try {
-        if (threadType === "group" && typeof this.api.getGroupChatHistory === "function") {
-          const hist = await this.api.getGroupChatHistory(String(threadId), Math.min(limit, 50));
-          const items = hist?.groupMsgs || hist?.messages || (Array.isArray(hist) ? hist : []);
+        if (threadType === "group" && typeof this.api.getCloudMessage === "function") {
+          const hist = await this.api.getCloudMessage(String(threadId));
+          const items = hist?.groupMsgs || [];
           for (const item of items) {
             const wrapped = item.data ? item : { data: item, threadId: String(threadId), type: ThreadType.Group };
             const m = this._buildMessageObject(wrapped, ThreadType.Group);
             this.store.upsertMessage("zalo", String(threadId), m);
           }
-        } else if (String(threadId) === this.state.selfUid && typeof this.api.getCloudMessage === "function") {
-          const cloud = await this.api.getCloudMessage();
-          const items = Array.isArray(cloud) ? cloud : cloud?.messages || [];
-          for (const item of items) {
-            const wrapped = item.data ? item : { data: item, threadId: String(threadId), type: ThreadType.User, isSelf: true };
-            const m = this._buildMessageObject(wrapped, ThreadType.User);
-            this.store.upsertMessage("zalo", String(threadId), m);
-          }
         }
       } catch (err) {
-        // Non-fatal; fall back to local store
+        if (this._isSessionInvalidError(err)) {
+          this._markSessionExpired();
+        }
       }
     }
 
@@ -875,6 +930,50 @@ class ZaloManager extends EventEmitter {
     // Send seen event for last incoming message
     this._sendSeenLatest(String(threadId), threadType, msgs).catch(() => {});
     return msgs;
+  }
+
+  async syncMessagesFromPhone(days = 14) {
+    this._requireConnected();
+    if (this.syncInProgress) {
+      return { success: true, message: "Đang đồng bộ tin nhắn từ điện thoại Zalo..." };
+    }
+    if (typeof this.api.syncMessages !== "function") {
+      throw new Error("Phiên bản zca-js hiện tại chưa hỗ trợ syncMessages.");
+    }
+    this.syncInProgress = true;
+    try {
+      const from = Date.now() - Math.max(1, Number(days || 14)) * 24 * 3600 * 1000;
+      const res = await this.api.syncMessages({
+        from,
+        deviceName: "ZaloTele Dual Chat",
+        confirmTimeout: 90000
+      });
+      let totalMsgs = 0;
+      for (const conv of res?.conversations || []) {
+        const tType = conv.type === ThreadType.Group ? ThreadType.Group : ThreadType.User;
+        for (const raw of conv.messages || []) {
+          const m = this._buildMessageObject(raw, tType);
+          if (m.threadId) {
+            this.store.upsertMessage("zalo", m.threadId, m);
+            totalMsgs++;
+          }
+        }
+      }
+      this.emit("directory_updated", { platform: "zalo" });
+      return {
+        success: true,
+        conversationsCount: (res?.conversations || []).length,
+        messagesCount: totalMsgs
+      };
+    } catch (err) {
+      if (this._isSessionInvalidError(err)) {
+        this._markSessionExpired();
+        throw new Error(this.state.error);
+      }
+      throw err;
+    } finally {
+      this.syncInProgress = false;
+    }
   }
 
   async _sendSeenLatest(threadId, threadType, msgs) {
@@ -934,7 +1033,18 @@ class ZaloManager extends EventEmitter {
       payload.attachments = zcaAttachments;
     }
 
-    const res = await this.api.sendMessage(payload, String(threadId), tType);
+    let res;
+    try {
+      res = await this.api.sendMessage(payload, String(threadId), tType);
+    } catch (err) {
+      if (this._isSessionInvalidError(err)) {
+        this._markSessionExpired(
+          "Phiên Zalo Web đã hết hạn hoặc bị đăng xuất ở nơi khác (lỗi zpw_sek). Vui lòng mở mục Zalo và quét lại mã QR!"
+        );
+        throw new Error(this.state.error);
+      }
+      throw err;
+    }
     const sentId = String(
       res?.message?.msgId || res?.attachment?.[0]?.msgId || Date.now()
     );

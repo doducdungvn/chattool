@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Zalo & Telegram Dual Chat Tool
+title Zalo ^& Telegram Dual Chat Tool
 cd /d "%~dp0"
 
 if not exist "node_modules" (
