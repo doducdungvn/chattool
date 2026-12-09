@@ -4,9 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0068FF" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ZaloTele" />
   <title>Zalo & Telegram Dual Chat</title>
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -247,6 +252,7 @@
 
             <div class="section-card">
               <h4>Cài đặt ứng dụng</h4>
+              <button class="btn btn-primary" style="width:100%;margin-bottom:10px;" id="btnInstallPwa">📲 Cài đặt thành App trên điện thoại</button>
               <label style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;">
                 <span>Chế độ giao diện tối (Dark Mode)</span>
                 <input type="checkbox" id="setDarkMode" />

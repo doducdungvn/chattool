@@ -2740,11 +2740,63 @@ function bindWebAuthEvents() {
   });
 }
 
+/* ==================== PWA INSTALL SUPPORT (ANDROID CHROME & IOS) ==================== */
+let deferredInstallPrompt = null;
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = $("btnInstallPwa");
+  if (btn) btn.textContent = "📲 Cài đặt App ngay (1 chạm)";
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const btn = $("btnInstallPwa");
+  if (btn) {
+    btn.textContent = "✅ Đã cài đặt thành App";
+    btn.disabled = true;
+  }
+  showToast("Đã cài đặt ZaloTele thành ứng dụng trên thiết bị!", "success");
+});
+
+function bindPwaInstallButton() {
+  const btn = $("btnInstallPwa");
+  if (!btn) return;
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (isStandalone) {
+    btn.textContent = "✅ Đang chạy ở chế độ App toàn màn hình";
+    btn.disabled = true;
+    return;
+  }
+  btn.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      if (choice?.outcome === "accepted") deferredInstallPrompt = null;
+      return;
+    }
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIos) {
+      showToast("iPhone/iPad: Bấm nút Chia sẻ (⬆) trên Safari → chọn 'Thêm vào MH chính'", "info");
+    } else {
+      showToast("Chrome: Bấm dấu 3 chấm (⋮) góc trên phải → chọn 'Cài đặt ứng dụng' hoặc 'Thêm vào màn hình chính'", "info");
+    }
+  });
+}
+
 /* ==================== BOOTSTRAP ==================== */
 (async function init() {
   initEmojiGrid();
   bindEvents();
   bindWebAuthEvents();
+  bindPwaInstallButton();
   try {
     // Support 1-click QR pairing URL (?pair=123456)
     const params = new URLSearchParams(location.search);

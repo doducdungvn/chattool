@@ -1,16 +1,37 @@
 {
+  "id": "/",
   "name": "Zalo & Telegram Dual Chat",
   "short_name": "ZaloTele",
-  "description": "Web tool chat song song Zalo Web & Telegram Web chuẩn giao diện Zalo Mobile",
+  "description": "Web tool chat All-in-One gộp Zalo Web & Telegram Web chuẩn App điện thoại",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0068FF",
   "theme_color": "#0068FF",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
