@@ -315,7 +315,7 @@ function formatKqxsMessage(result, opts = {}) {
   }
 
   lines.push(`🎰 KẾT QUẢ XỔ SỐ ${result.regionLabel} — ${result.date}`);
-  lines.push("━━━━━━━━━━━━━━━━━━━━");
+  lines.push("━━━━━━━━━━");
 
   if (result.region === "mb") {
     const t = result.tiers || {};
@@ -333,7 +333,7 @@ function formatKqxsMessage(result, opts = {}) {
     lines.push(`G7: ${(t.g7 || []).join(" - ")}`);
 
     if (opts.includeLoHeadTail !== false && result.prizes?.length) {
-      lines.push("━━━━━━━━━━━━━━━━━━━━");
+      lines.push("━━━━━━━━━━");
       lines.push(buildHeadTailTable(result.prizes));
     }
   } else {
@@ -350,7 +350,7 @@ function formatKqxsMessage(result, opts = {}) {
   }
 
   if (opts.footerText && String(opts.footerText).trim()) {
-    lines.push("━━━━━━━━━━━━━━━━━━━━");
+    lines.push("━━━━━━━━━━");
     lines.push(String(opts.footerText).trim());
   }
 
