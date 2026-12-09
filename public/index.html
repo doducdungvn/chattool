@@ -232,8 +232,9 @@
                   <div style="font-size:12px;color:var(--text-secondary);" id="webUserHandle">Riêng tư theo trình duyệt • Không cần đăng ký</div>
                 </div>
               </div>
-              <div style="display:flex;gap:8px;">
-                <button class="btn btn-outline btn-sm" style="flex:1;" id="btnOpenSyncModal">Đồng bộ / Chuyển tài khoản</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" style="flex:1;" id="btnOpenPairModal">📱 Online thêm máy khác</button>
+                <button class="btn btn-outline btn-sm" style="flex:1;" id="btnOpenSyncModal">Tài khoản đồng bộ</button>
                 <button class="btn btn-danger btn-sm hidden" id="btnWebLogout">Thoát TK</button>
               </div>
             </div>
@@ -664,6 +665,39 @@
           <button class="btn btn-primary btn-sm" id="btnAddQuickMsg">Thêm</button>
         </div>
         <div id="qmManageList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PAIR EXTRA DEVICE (MULTI-DEVICE SHARED SESSION) ==================== -->
+  <div class="modal-backdrop hidden" id="pairModal">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <span>📱 Online nhiều máy cùng lúc (không đá phiên)</span>
+        <button class="icon-btn" onclick="closeModal('pairModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="status-banner info" style="margin-bottom:12px;">
+          Các máy liên kết sẽ <strong>dùng chung 1 phiên Zalo Web & Telegram duy nhất</strong> trên máy chủ — mở cùng lúc điện thoại, laptop, PC thoải mái không bị đá phiên!
+        </div>
+
+        <div class="section-card">
+          <h4>Cách 1: Lấy mã từ máy này để mở trên máy khác</h4>
+          <div id="pairCodeResult" class="hidden" style="text-align:center;margin-bottom:10px;">
+            <div class="qr-box" id="pairQrBox" style="width:185px;height:185px;"></div>
+            <div style="font-size:26px;font-weight:800;letter-spacing:6px;color:var(--zalo-blue);margin:6px 0;" id="pairCodeText">000000</div>
+            <div style="font-size:12px;color:var(--text-secondary);">Quét mã QR bằng camera điện thoại hoặc nhập mã 6 số ở máy kia (hiệu lực 3 phút)</div>
+          </div>
+          <button class="btn btn-primary" style="width:100%;" id="btnCreatePairCode">Tạo mã liên kết 6 số & QR</button>
+        </div>
+
+        <div class="section-card" style="margin-bottom:0;">
+          <h4>Cách 2: Nhập mã 6 số từ máy đã đăng nhập</h4>
+          <div style="display:flex;gap:8px;">
+            <input type="text" class="field-input" id="pairJoinInput" placeholder="Nhập mã 6 số (vd: 482910)..." maxlength="8" />
+            <button class="btn btn-tg btn-sm" id="btnJoinPairCode">Liên kết</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

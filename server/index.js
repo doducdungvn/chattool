@@ -9,6 +9,7 @@ const path = require("path");
 const fs = require("fs");
 const express = require("express");
 const multer = require("multer");
+const QRCode = require("qrcode");
 const { WebSocketServer } = require("ws");
 const { AuthStore, ROOT_DATA_DIR } = require("./auth");
 const { WorkspacePool } = require("./workspacePool");
@@ -24,7 +25,7 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 const authStore = new AuthStore();
-const pool = new WorkspacePool();
+const pool = new WorkspacePool(authStore);
 const kqxsScheduler = new KqxsScheduler(pool);
 
 function asyncRoute(fn) {
@@ -92,6 +93,43 @@ app.post("/api/auth/logout", (req, res) => {
   pool.get(guest.id);
   res.json({ success: true, user: guest });
 });
+
+// Auto-merge cookie switch endpoint (called automatically when 2nd device authenticates same Zalo/TG UID)
+app.post(
+  "/api/auth/switch-workspace",
+  asyncRoute(async (req, res) => {
+    const user = authStore.verifyWorkspaceSwitchToken(req.body?.switchToken);
+    if (!user) throw new Error("Token đồng bộ phiên không hợp lệ hoặc đã hết hạn.");
+    authStore.issueCookie(res, user, req);
+    pool.get(user.id);
+    res.json({ success: true, user });
+  })
+);
+
+// 1-click multi-device pairing (6-digit code + QR link valid 3 minutes, zero Zalo re-login!)
+app.post(
+  "/api/auth/pair-create",
+  asyncRoute(async (req, res) => {
+    const user = authStore.ensureUserForRequest(req, res);
+    pool.get(user.id);
+    const { code, expiresAt } = authStore.createPairCode(user.id);
+    const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+    const host = req.headers["x-forwarded-host"] || req.headers.host;
+    const pairUrl = `${proto}://${host}/?pair=${code}`;
+    const qrBase64 = await QRCode.toDataURL(pairUrl, { width: 220, margin: 2 });
+    res.json({ success: true, code, pairUrl, qrBase64, expiresAt });
+  })
+);
+
+app.post(
+  "/api/auth/pair-join",
+  asyncRoute(async (req, res) => {
+    const user = authStore.consumePairCode(req.body?.code);
+    authStore.issueCookie(res, user, req);
+    pool.get(user.id);
+    res.json({ success: true, user });
+  })
+);
 
 // ==================== WORKSPACE MIDDLEWARE (AUTO-ISOLATED PER BROWSER/USER) ====================
 function requireAuth(req, res, next) {

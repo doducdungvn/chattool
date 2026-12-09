@@ -261,6 +261,22 @@ function handleWsEvent(type, payload) {
     return;
   }
 
+  if (type === "workspace_merged" && payload?.switchToken) {
+    // Automatically switch this browser's cookie to the shared workspace for this Zalo/Telegram account
+    api("/api/auth/switch-workspace", {
+      method: "POST",
+      body: { switchToken: payload.switchToken }
+    })
+      .then(async (res) => {
+        if (res?.user) {
+          await enterWorkspaceAfterAuth(res.user);
+          showToast(payload.message || "Đã tự động đồng bộ vào không gian dùng chung!", "success");
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+
   if (type === "status") {
     if (payload.platform === "zalo") {
       const wasConnected = STATE.zalo.connected;
@@ -2656,6 +2672,33 @@ async function enterWorkspaceAfterAuth(user) {
 function bindWebAuthEvents() {
   $("closeWebAuthBtn").addEventListener("click", () => $("webAuthGate").classList.add("hidden"));
   $("btnOpenSyncModal").addEventListener("click", () => showWebAuthGate(STATE.webUser?.isGuest ? "register" : "login"));
+  $("btnOpenPairModal").addEventListener("click", () => {
+    $("pairCodeResult").classList.add("hidden");
+    $("pairJoinInput").value = "";
+    openModal("pairModal");
+  });
+  $("btnCreatePairCode").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/auth/pair-create", { method: "POST" });
+      $("pairQrBox").innerHTML = `<img src="${res.qrBase64}" alt="Pair QR" />`;
+      $("pairCodeText").textContent = res.code;
+      $("pairCodeResult").classList.remove("hidden");
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  });
+  $("btnJoinPairCode").addEventListener("click", async () => {
+    const code = $("pairJoinInput").value.trim();
+    if (!code) return showToast("Nhập mã 6 số để liên kết", "error");
+    try {
+      const res = await api("/api/auth/pair-join", { method: "POST", body: { code } });
+      closeModal("pairModal");
+      await enterWorkspaceAfterAuth(res.user);
+      showToast("Đã liên kết thiết bị thành công! Đang dùng chung phiên không bị đá.", "success");
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  });
 
   $("webAuthTabs").querySelectorAll(".sub-tab").forEach((btn) => {
     btn.addEventListener("click", () => setWebAuthMode(btn.getAttribute("data-wmode")));
@@ -2703,6 +2746,21 @@ function bindWebAuthEvents() {
   bindEvents();
   bindWebAuthEvents();
   try {
+    // Support 1-click QR pairing URL (?pair=123456)
+    const params = new URLSearchParams(location.search);
+    const pairCode = params.get("pair");
+    if (pairCode) {
+      try {
+        const joined = await api("/api/auth/pair-join", { method: "POST", body: { code: pairCode } });
+        history.replaceState({}, "", "/");
+        await enterWorkspaceAfterAuth(joined.user);
+        showToast("Đã liên kết thiết bị thành công — dùng chung phiên không bị đá!", "success");
+        return;
+      } catch (pe) {
+        showToast(pe.message, "error");
+      }
+    }
+
     const me = await api("/api/auth/me");
     STATE.requiresInviteCode = Boolean(me.requiresInviteCode);
     await enterWorkspaceAfterAuth(me.user);

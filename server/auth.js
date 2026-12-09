@@ -17,6 +17,7 @@ function getRootDataDir() {
 
 const ROOT_DATA_DIR = getRootDataDir();
 const USERS_FILE = path.join(ROOT_DATA_DIR, "users.json");
+const IDENTITY_INDEX_FILE = path.join(ROOT_DATA_DIR, "identity_index.json");
 const SECRET_FILE = path.join(ROOT_DATA_DIR, ".session_secret");
 const COOKIE_NAME = "zt_sid";
 
@@ -98,6 +99,94 @@ function parseCookies(cookieHeader) {
 class AuthStore {
   constructor() {
     this.users = this._load();
+    this.identityIndex = this._loadIdentityIndex(); // { "zalo:<uid>": workspaceId, "telegram:<uid>": workspaceId }
+    this.pairCodes = new Map(); // code (6 digits) -> { workspaceId, createdAt, expiresAt }
+  }
+
+  _loadIdentityIndex() {
+    try {
+      if (fs.existsSync(IDENTITY_INDEX_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(IDENTITY_INDEX_FILE, "utf8"));
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  _saveIdentityIndex() {
+    try {
+      const tmp = `${IDENTITY_INDEX_FILE}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.identityIndex, null, 2), "utf8");
+      fs.renameSync(tmp, IDENTITY_INDEX_FILE);
+    } catch (_) {}
+  }
+
+  getWorkspaceForPlatformUid(platform, platformUid) {
+    if (!platform || !platformUid) return null;
+    return this.identityIndex[`${platform}:${String(platformUid)}`] || null;
+  }
+
+  bindPlatformUidToWorkspace(platform, platformUid, workspaceId) {
+    if (!platform || !platformUid || !workspaceId) return;
+    const key = `${platform}:${String(platformUid)}`;
+    if (this.identityIndex[key] !== workspaceId) {
+      this.identityIndex[key] = workspaceId;
+      this._saveIdentityIndex();
+    }
+  }
+
+  getIdentityObjectByWorkspaceId(workspaceId) {
+    const reg = this.getById(workspaceId);
+    if (reg) return reg;
+    return {
+      id: workspaceId,
+      username: "",
+      displayName: "Không gian dùng chung thiết bị",
+      isGuest: true
+    };
+  }
+
+  createPairCode(workspaceId) {
+    // Cleanup expired codes
+    const now = Date.now();
+    for (const [k, v] of this.pairCodes.entries()) {
+      if (v.expiresAt <= now) this.pairCodes.delete(k);
+    }
+    let code = "";
+    for (let i = 0; i < 10; i++) {
+      const c = String(crypto.randomInt(100000, 999999));
+      if (!this.pairCodes.has(c)) {
+        code = c;
+        break;
+      }
+    }
+    const expiresAt = now + 3 * 60 * 1000; // 3 minutes
+    this.pairCodes.set(code, { workspaceId, createdAt: now, expiresAt });
+    return { code, expiresAt };
+  }
+
+  consumePairCode(code) {
+    const clean = String(code || "").replace(/\s+/g, "");
+    const entry = this.pairCodes.get(clean);
+    if (!entry) throw new Error("Mã liên kết không hợp lệ hoặc đã được sử dụng.");
+    this.pairCodes.delete(clean);
+    if (Date.now() > entry.expiresAt) {
+      throw new Error("Mã liên kết đã hết hạn (quá 3 phút). Hãy tạo mã mới trên máy đã đăng nhập.");
+    }
+    return this.getIdentityObjectByWorkspaceId(entry.workspaceId);
+  }
+
+  createWorkspaceSwitchToken(targetWorkspaceId) {
+    return signToken({
+      switchTo: targetWorkspaceId,
+      exp: Date.now() + 2 * 60 * 1000 // valid 2 minutes
+    });
+  }
+
+  verifyWorkspaceSwitchToken(token) {
+    const data = verifyToken(token);
+    if (!data || !data.switchTo) return null;
+    return this.getIdentityObjectByWorkspaceId(data.switchTo);
   }
 
   _load() {

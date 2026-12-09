@@ -244,6 +244,18 @@ class ZaloManager extends EventEmitter {
     this._touchState({ connected: false, listenerActive: false });
   }
 
+  /**
+   * Take over a freshly authenticated Zalo session (used when a 2nd device logs into the same Zalo UID,
+   * automatically merging both devices onto one shared Zalo Web session without kicking Device 1).
+   */
+  async adoptSessionFromCreds(creds) {
+    if (!creds || !creds.cookie || !creds.imei) return false;
+    this.lastCreds = creds;
+    this._saveSession(creds);
+    const res = await this.reconnectFromSavedSession();
+    return Boolean(res?.success);
+  }
+
   async startQrLogin() {
     if (this.loginInProgress && this.state.qrBase64) {
       return { success: true, message: "Đang chờ quét mã QR Zalo...", state: this.getStatus() };
