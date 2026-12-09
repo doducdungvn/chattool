@@ -3,3 +3,4 @@ data
 .git
 *.log
 start_chattool.bat
+push_github.bat
